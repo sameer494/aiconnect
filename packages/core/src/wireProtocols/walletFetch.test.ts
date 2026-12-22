@@ -194,6 +194,43 @@ test('a type, a role or a mode that is not a text answers 400 naming the field, 
     assert.equal(connected, 0);
   });
 
+// The count of choices or candidates is compared with 1 before it is read as a number, and a value that cannot
+// become a number threw a TypeError in the comparison, a 500 the SDKs try again, where a text read as several
+// choices (#1028). A number above 1 keeps the refusal of several choices or candidates per request.
+test('a count that is not a number answers 400 naming the field, without connecting', async () => {
+  let connected = 0;
+  const walletFetch = createWalletFetch(async () => {
+    connected += 1;
+    throw new Error('should not connect');
+  });
+  const [chat, , , gemini] = PROTOCOL_ENDPOINTS;
+  const cases: [typeof PROTOCOL_ENDPOINTS[number], string, string, (value: unknown) => Record<string, unknown>][] = [
+    [chat, 'n', 'several choices per request',
+      (n) => ({ messages: [{ role: 'user', content: 'Hi' }], n })],
+    [gemini, 'generationConfig.candidateCount', 'several candidates per request',
+      (candidateCount) => ({
+        contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount },
+      })],
+  ];
+  for (const [endpoint, field, several, body] of cases) {
+    for (const value of [{ toString: null }, '2', true, [2]]) {
+      const response = await walletFetch(endpoint.url, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(value)),
+      });
+      assert.equal(response.status, 400, `${field} holding ${JSON.stringify(value)}`);
+      const payload = await response.json() as { error: { message: string } };
+      assert.equal(payload.error.message, `The field ${field} of the request is not a number`);
+    }
+    const response = await walletFetch(endpoint.url, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(2)),
+    });
+    assert.equal(response.status, 400, `${field} holding 2`);
+    const payload = await response.json() as { error: { message: string } };
+    assert.equal(payload.error.message, `AI Wallet does not take ${several}`);
+  }
+  assert.equal(connected, 0);
+});
+
 test('the OpenAI SDK fails on attempt 1 with BadRequestError instead of retrying a malformed request', async () => {
   let attempts = 0;
   const walletFetch = createWalletFetch(async () => {

@@ -18,7 +18,8 @@ import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
 import {
   EMPTY_PARAMETERS, LOGPROBS, allowedToolUse, declaredToolChoice, errorType, filePart, invalidField, objectList,
-  optionalText, refuseUnlistedFields, requestToolArguments, toolMode, toolNameOf, unsupported, userContent,
+  optionalNumber, optionalText, refuseUnlistedFields, requestToolArguments, toolMode, toolNameOf, unsupported,
+  userContent,
 } from './wireProtocol.ts';
 import type { AnswerContext, RequestFields, ToolUse, WireProtocol, WireRequest } from './wireProtocol.ts';
 
@@ -270,7 +271,7 @@ function refuseUntakenFields(body: Record<string, unknown>): void {
   if (chat.logprobs) {
     throw unsupported(LOGPROBS);
   }
-  if ((chat.n ?? 1) > 1) {
+  if ((optionalNumber(chat.n, 'n') ?? 1) > 1) {
     throw unsupported('several choices per request');
   }
   // The wallet answers in text: an answer asked for in audio would come back without its audio.
