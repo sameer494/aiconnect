@@ -116,8 +116,12 @@ function blocksOf(content: string | WireBlock[] | undefined, field = 'content'):
 }
 
 function imageUrl(source: NonNullable<WireBlock['source']>): string {
-  if (source.type === 'base64' && source.media_type && source.data) {
-    return dataUrl({ mediaType: source.media_type, data: source.data });
+  if (source.type === 'base64') {
+    const mediaType = optionalText(source.media_type, 'source.media_type');
+    const data = optionalText(source.data, 'source.data');
+    if (mediaType && data) {
+      return dataUrl({ mediaType, data });
+    }
   }
   if (source.type === 'url' && source.url) {
     return source.url;
@@ -128,12 +132,19 @@ function imageUrl(source: NonNullable<WireBlock['source']>): string {
 // A document block: a PDF or a text file given as base64, or a text file given as its text.
 function documentPart(block: WireBlock): ContentPart {
   const source = block.source;
-  if (source?.type === 'base64' && source.media_type && source.data) {
-    return filePart(dataUrl({ mediaType: source.media_type, data: source.data }), block.title);
+  if (source?.type === 'base64') {
+    const mediaType = optionalText(source.media_type, 'source.media_type');
+    const data = optionalText(source.data, 'source.data');
+    if (mediaType && data) {
+      return filePart(dataUrl({ mediaType, data }), block.title);
+    }
   }
-  if (source?.type === 'text' && typeof source.data === 'string') {
-    const mediaType = source.media_type ?? 'text/plain';
-    return filePart(dataUrl({ mediaType, data: encodeBase64Text(source.data) }), block.title);
+  if (source?.type === 'text') {
+    const mediaType = optionalText(source.media_type, 'source.media_type') ?? 'text/plain';
+    const data = optionalText(source.data, 'source.data');
+    if (data !== undefined) {
+      return filePart(dataUrl({ mediaType, data: encodeBase64Text(data) }), block.title);
+    }
   }
   throw unsupported(`${source?.type ?? 'untyped'} document sources`);
 }

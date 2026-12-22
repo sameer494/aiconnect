@@ -119,7 +119,7 @@ function partOf(part: WirePart): ContentPart {
     return { type: 'image', url: typeof part.image_url === 'string' ? part.image_url : part.image_url.url };
   }
   if (part.type === 'file' && part.file) {
-    return filePart(part.file.file_data, part.file.filename);
+    return filePart(optionalText(part.file.file_data, 'file.file_data'), part.file.filename);
   }
   throw unsupported(`${part.type} content`);
 }

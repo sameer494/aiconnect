@@ -194,6 +194,45 @@ test('a type, a role or a mode that is not a text answers 400 naming the field, 
     assert.equal(connected, 0);
   });
 
+// The fields a file or an image is read from are written into a data: address or matched against one, and a value
+// that cannot become a text threw a TypeError there, a 500 the SDKs try again (#1032).
+test('a file field that is not a text answers 400 naming the field, without connecting', async () => {
+  let connected = 0;
+  const walletFetch = createWalletFetch(async () => {
+    connected += 1;
+    throw new Error('should not connect');
+  });
+  const [chat, , messages] = PROTOCOL_ENDPOINTS;
+  const image = (source: Record<string, unknown>) => ({
+    messages: [{ role: 'user', content: [{ type: 'image', source }] }],
+  });
+  const document = (source: Record<string, unknown>) => ({
+    messages: [{ role: 'user', content: [{ type: 'document', source }] }],
+  });
+  const cases: [typeof PROTOCOL_ENDPOINTS[number], string, (value: unknown) => Record<string, unknown>][] = [
+    [chat, 'file.file_data', (file_data) => ({
+      messages: [{ role: 'user', content: [{ type: 'file', file: { file_data, filename: 'a.pdf' } }] }],
+    })],
+    [messages, 'source.media_type', (media_type) => image({ type: 'base64', media_type, data: 'x' })],
+    [messages, 'source.data', (data) => image({ type: 'base64', media_type: 'image/png', data })],
+    [messages, 'source.media_type', (media_type) => document({ type: 'base64', media_type, data: 'x' })],
+    [messages, 'source.data', (data) => document({ type: 'base64', media_type: 'application/pdf', data })],
+    [messages, 'source.media_type', (media_type) => document({ type: 'text', media_type, data: 'hello' })],
+    [messages, 'source.data', (data) => document({ type: 'text', media_type: 'text/plain', data })],
+  ];
+  for (const [endpoint, field, body] of cases) {
+    for (const value of [{ toString: null }, 7, ['text']]) {
+      const response = await walletFetch(endpoint.url, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(value)),
+      });
+      assert.equal(response.status, 400, `${field} holding ${JSON.stringify(value)}`);
+      const payload = await response.json() as { error: { message: string } };
+      assert.equal(payload.error.message, `The field ${field} of the request is not a text`);
+    }
+  }
+  assert.equal(connected, 0);
+});
+
 test('the OpenAI SDK fails on attempt 1 with BadRequestError instead of retrying a malformed request', async () => {
   let attempts = 0;
   const walletFetch = createWalletFetch(async () => {
