@@ -204,16 +204,20 @@ test('a count that is not a number answers 400 naming the field, without connect
     throw new Error('should not connect');
   });
   const [chat, , , gemini] = PROTOCOL_ENDPOINTS;
-  const cases: [typeof PROTOCOL_ENDPOINTS[number], string, string, (value: unknown) => Record<string, unknown>][] = [
-    [chat, 'n', 'several choices per request',
-      (n) => ({ messages: [{ role: 'user', content: 'Hi' }], n })],
-    [gemini, 'generationConfig.candidateCount', 'several candidates per request',
-      (candidateCount) => ({
-        contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount },
-      })],
-  ];
-  for (const [endpoint, field, several, body] of cases) {
-    for (const value of [{ toString: null }, '2', true, [2]]) {
+  // Google reads a whole number written as a text as that number, so a Gemini count of "2" is several
+  // candidates, where a chat n of "2" is not a number.
+  const cases: [typeof PROTOCOL_ENDPOINTS[number], string, string, unknown[], unknown[],
+    (value: unknown) => Record<string, unknown>][] = [
+      [chat, 'n', 'several choices per request', [{ toString: null }, '2', true, [2]], [2],
+        (n) => ({ messages: [{ role: 'user', content: 'Hi' }], n })],
+      [gemini, 'generationConfig.candidateCount', 'several candidates per request',
+        [{ toString: null }, 'abc', true, [2]], [2, '2'],
+        (candidateCount) => ({
+          contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount },
+        })],
+    ];
+  for (const [endpoint, field, several, refused, severalValues, body] of cases) {
+    for (const value of refused) {
       const response = await walletFetch(endpoint.url, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(value)),
       });
@@ -221,14 +225,33 @@ test('a count that is not a number answers 400 naming the field, without connect
       const payload = await response.json() as { error: { message: string } };
       assert.equal(payload.error.message, `The field ${field} of the request is not a number`);
     }
-    const response = await walletFetch(endpoint.url, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(2)),
-    });
-    assert.equal(response.status, 400, `${field} holding 2`);
-    const payload = await response.json() as { error: { message: string } };
-    assert.equal(payload.error.message, `AI Wallet does not take ${several}`);
+    for (const value of severalValues) {
+      const response = await walletFetch(endpoint.url, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(value)),
+      });
+      assert.equal(response.status, 400, `${field} holding ${JSON.stringify(value)}`);
+      const payload = await response.json() as { error: { message: string } };
+      assert.equal(payload.error.message, `AI Wallet does not take ${several}`);
+    }
   }
   assert.equal(connected, 0);
+});
+
+// Google's JSON format lets an int32 be a number or a text of digits, so a candidateCount of "1" is one
+// candidate and the request is answered, as on main.
+test('a Gemini candidateCount written as a text of digits is read as that number', async () => {
+  const wallet = approvingWallet();
+  const [, , , gemini] = PROTOCOL_ENDPOINTS;
+  const asked = wallet.fetch(gemini.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount: '1' },
+    }),
+  });
+  wallet.approve();
+  const response = await asked;
+  assert.equal(response.status, 200);
 });
 
 test('the OpenAI SDK fails on attempt 1 with BadRequestError instead of retrying a malformed request', async () => {
