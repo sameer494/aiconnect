@@ -369,10 +369,7 @@ function refuseUntakenConfig(raw: Record<string, unknown>): void {
   if (generation.responseLogprobs) {
     throw unsupported(LOGPROBS);
   }
-  // Google reads a whole number written as a text, such as "1", as that number.
-  const count: unknown = generation.candidateCount;
-  const candidates = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
-  if ((optionalNumber(candidates, 'generationConfig.candidateCount') ?? 1) > 1) {
+  if ((optionalNumber(generation.candidateCount, 'generationConfig.candidateCount') ?? 1) > 1) {
     throw unsupported('several candidates per request');
   }
   // The wallet answers in text: an image or audio answer would come back as text, without its data.

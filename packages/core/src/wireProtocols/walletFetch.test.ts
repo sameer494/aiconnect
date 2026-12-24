@@ -195,8 +195,8 @@ test('a type, a role or a mode that is not a text answers 400 naming the field, 
   });
 
 // The count of choices or candidates is compared with 1 before it is read as a number, and a value that cannot
-// become a number threw a TypeError in the comparison, a 500 the SDKs try again, where a text read as several
-// choices (#1028). A number above 1 keeps the refusal of several choices or candidates per request.
+// become a number threw a TypeError in the comparison, a 500 the SDKs try again (#1028). A number above 1, written as a
+// number or as a text of digits, keeps the refusal of several choices or candidates per request.
 test('a count that is not a number answers 400 naming the field, without connecting', async () => {
   let connected = 0;
   const walletFetch = createWalletFetch(async () => {
@@ -204,14 +204,12 @@ test('a count that is not a number answers 400 naming the field, without connect
     throw new Error('should not connect');
   });
   const [chat, , , gemini] = PROTOCOL_ENDPOINTS;
-  // Google reads a whole number written as a text as that number, so a Gemini count of "2" is several
-  // candidates, where a chat n of "2" is not a number.
   const cases: [typeof PROTOCOL_ENDPOINTS[number], string, string, unknown[], unknown[],
     (value: unknown) => Record<string, unknown>][] = [
-      [chat, 'n', 'several choices per request', [{ toString: null }, '2', true, [2]], [2],
+      [chat, 'n', 'several choices per request', [{ toString: null }, 'abc', '1.5', true, [2]], [2, '2'],
         (n) => ({ messages: [{ role: 'user', content: 'Hi' }], n })],
       [gemini, 'generationConfig.candidateCount', 'several candidates per request',
-        [{ toString: null }, 'abc', true, [2]], [2, '2'],
+        [{ toString: null }, 'abc', '1.5', true, [2]], [2, '2'],
         (candidateCount) => ({
           contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount },
         })],
@@ -237,21 +235,22 @@ test('a count that is not a number answers 400 naming the field, without connect
   assert.equal(connected, 0);
 });
 
-// Google's JSON format lets an int32 be a number or a text of digits, so a candidateCount of "1" is one
-// candidate and the request is answered, as on main.
-test('a Gemini candidateCount written as a text of digits is read as that number', async () => {
-  const wallet = approvingWallet();
-  const [, , , gemini] = PROTOCOL_ENDPOINTS;
-  const asked = wallet.fetch(gemini.url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount: '1' },
-    }),
-  });
-  wallet.approve();
-  const response = await asked;
-  assert.equal(response.status, 200);
+// Google's JSON format lets an int32 be a number or a text of digits, and an app may write the n of a chat completion
+// the same way. A count of "1" asks for one answer, so the request gets it.
+test('a count of one written as a text of digits is answered in chat completions and in Gemini', async () => {
+  const [chat, , , gemini] = PROTOCOL_ENDPOINTS;
+  const requests: [string, Record<string, unknown>][] = [
+    [chat.url, { messages: [{ role: 'user', content: 'Hi' }], n: '1' }],
+    [gemini.url, { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], generationConfig: { candidateCount: '1' } }],
+  ];
+  for (const [url, body] of requests) {
+    const wallet = approvingWallet();
+    const asked = wallet.fetch(url, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    wallet.approve();
+    assert.equal((await asked).status, 200, url);
+  }
 });
 
 test('the OpenAI SDK fails on attempt 1 with BadRequestError instead of retrying a malformed request', async () => {
