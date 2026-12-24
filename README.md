@@ -495,7 +495,7 @@ Tool approval is off until a site passes `approval` to `runConversation`, `useAi
 
 | Mode | What happens to a call that nothing earlier settled |
 | --- | --- |
-| `ask`, the default once `approval` is set | The chat shows a card with Approve, Decline and "Always approve in this chat". A card left 10 minutes without an answer counts as declined, and Stop ends the conversation while a card waits. |
+| `ask`, the default once `approval` is set | The chat shows a card with Approve, Decline and "Always approve in this chat". The card names the tool with its label in `toolLabels`, its `title` or, when the title is missing, empty or holds only spaces, its name, and `McpToolSource` reads `annotations.title` in place of such a title. A card's buttons take a click once the card was shown for half a second, and the second click of a double click answers nothing, so a click meant for one card never answers the next. A card left 10 minutes without an answer counts as declined, and Stop ends the conversation while a card waits. |
 | `auto` | One short request to the visitor's own model returns a JSON verdict. A blocked call does not run: the model reads the reason as the tool's result, and the visitor sees "Action blocked" with the reason and "Allow anyway", which runs that exact call once. 3 blocks in a row or 20 in a conversation switch the chat to Ask, and an approval on the next card switches it back. A failed request counts as a block, and so does any answer other than one object `{ "allow": boolean, "reason": string }`, alone or as the one code fence that is the whole answer: prose that quotes such an object, or an array holding one, blocks. |
 | `trust` | The call runs with no card and no classifier, for a site's internal tools. |
 
@@ -582,7 +582,7 @@ While a module takes the whole screen, Back on an Android phone closes it and le
 | `guards` | Your values for the guards: internal names, allowed hosts, the safe answer. |
 | `toolImages` | On unless `false`: the images your tools return reach a model that reads them. The Web Components take `tool-images="false"`. See [Images in tool results](#images-in-tool-results). |
 | `approval` | Tool approval: `'ask'`, `'auto'`, `'trust'` or a policy with rules, and with the site's `verifyAction` and `requestCosign` for `verify` and `cosign` rules. Off when left out. See [Tool approval](#tool-approval). |
-| `approvalDetails` | What a call that waits for the visitor will do, drawn from your data. The card shows the call's arguments as labelled fields without it. |
+| `approvalDetails` | What a call that waits for the visitor will do, drawn from your data. Without it, the card shows each argument the call sends as a labelled field, null and an empty text included. |
 | `renderToolResults` | Your own cards for a turn's tool results. Its second argument holds every file the visitor added so far. |
 | `credit` | The TensorPass mark and the line "AI features powered by TensorPass" under the question box, in the page's language, linked to TensorPass with your host as the source. `{ href }` points the link at your own page. Inside the TensorPass app, where the visitor already is, it is left out. |
 | `footer` | Your own line under the question box, such as a privacy note, drawn before the credit. Nothing is drawn without it. |

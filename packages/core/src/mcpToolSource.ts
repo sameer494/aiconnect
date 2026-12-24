@@ -271,8 +271,9 @@ export class McpToolSource implements ToolSource {
     }
     return tools.map((tool) => {
       // MCP 2025-06-18 gave tools a title of their own. Servers of earlier revisions have it among the annotations,
-      // so that revision has a client read `annotations.title` before it falls back to the name.
-      const title = tool.title ?? tool.annotations?.title;
+      // so that revision has a client read `annotations.title` before it falls back to the name. A title that is
+      // empty or holds only spaces names nothing, so the next one names the tool.
+      const title = [tool.title, tool.annotations?.title].find((text) => text?.trim());
       const annotations = hintsOf(tool.annotations);
       return {
         name: tool.name,
